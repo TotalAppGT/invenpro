@@ -8,9 +8,14 @@ export const SESSION_COOKIE_NAME = "invenpro_session";
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
 const SUPER_ADMIN_EMAIL = "totalappgt@gmail.com";
 
-const ENCRYPTION_SECRET = new TextEncoder().encode(
-  process.env.SESSION_ENCRYPTION_KEY || "fallback-dev-key-change-in-production-change-me-32chars"
-);
+const configuredEncryptionSecret = process.env.SESSION_ENCRYPTION_KEY?.trim();
+function encryptionSecret(): Uint8Array {
+  if (configuredEncryptionSecret) return new TextEncoder().encode(configuredEncryptionSecret);
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("SESSION_ENCRYPTION_KEY es obligatorio en producción");
+  }
+  return new TextEncoder().encode("fallback-dev-key-change-in-production-change-me-32chars");
+}
 
 export interface SessionPayload {
   uid: string;
@@ -39,11 +44,11 @@ export async function encrypt(payload: Record<string, unknown>) {
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")
-    .sign(ENCRYPTION_SECRET);
+    .sign(encryptionSecret());
 }
 
 export async function decrypt(token: string) {
-  const { payload } = await jwtVerify(token, ENCRYPTION_SECRET, {
+  const { payload } = await jwtVerify(token, encryptionSecret(), {
     algorithms: ["HS256"],
   });
   return payload;

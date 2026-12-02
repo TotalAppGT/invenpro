@@ -4,9 +4,14 @@ import { jwtVerify } from "jose";
 
 const SESSION_COOKIE_NAME = "invenpro_session";
 
-const ENCRYPTION_SECRET = new TextEncoder().encode(
-  process.env.SESSION_ENCRYPTION_KEY || "fallback-dev-key-change-in-production-min-32-chars!!"
-);
+const configuredEncryptionSecret = process.env.SESSION_ENCRYPTION_KEY?.trim();
+function encryptionSecret(): Uint8Array {
+  if (configuredEncryptionSecret) return new TextEncoder().encode(configuredEncryptionSecret);
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("SESSION_ENCRYPTION_KEY es obligatorio en producción");
+  }
+  return new TextEncoder().encode("fallback-dev-key-change-in-production-min-32-chars!!");
+}
 
 const PUBLIC_ROUTES = [
   "/",
@@ -99,7 +104,7 @@ interface SessionData {
 
 async function parseSession(cookieValue: string): Promise<SessionData | null> {
   try {
-    const { payload } = await jwtVerify(cookieValue, ENCRYPTION_SECRET, {
+    const { payload } = await jwtVerify(cookieValue, encryptionSecret(), {
       algorithms: ["HS256"],
     });
 
@@ -175,18 +180,26 @@ export async function middleware(request: NextRequest) {
       },
     });
 
-    response.headers.set("Access-Control-Allow-Origin", "*");
-    response.headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-    response.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, x-tenant-id");
+    const origin = request.headers.get("origin");
+    const allowedOrigin = process.env.NEXT_PUBLIC_APP_URL;
+    if (origin && allowedOrigin && origin === allowedOrigin) {
+      response.headers.set("Access-Control-Allow-Origin", origin);
+      response.headers.set("Vary", "Origin");
+    }
 
     return response;
   }
 
   if (request.method === "OPTIONS") {
     const response = new NextResponse(null, { status: 204 });
-    response.headers.set("Access-Control-Allow-Origin", "*");
-    response.headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-    response.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, x-tenant-id");
+    const origin = request.headers.get("origin");
+    const allowedOrigin = process.env.NEXT_PUBLIC_APP_URL;
+    if (origin && allowedOrigin && origin === allowedOrigin) {
+      response.headers.set("Access-Control-Allow-Origin", origin);
+      response.headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+      response.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, x-tenant-id");
+      response.headers.set("Vary", "Origin");
+    }
     return response;
   }
 

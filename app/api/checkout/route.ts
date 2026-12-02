@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Error al crear sesión de pago",
+        error: "No se pudo crear la sesión de pago",
       },
       { status: 500 }
     );
